@@ -1,14 +1,10 @@
 import Link from "@docusaurus/Link";
 import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import CodeBlock from "@theme/CodeBlock";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { tabsData } from "../feature-showcase/mock-data";
 
-/*
- * "The Platform": the framework + VoltOps pair on light hairline cells, then
- * the product showcase as one inset black panel that owns its own tab bar, so
- * the two halves read as separate blocks. The active tab is the mint fill.
- */
+import { ProductPreview } from "./ProductPreview";
 
 const FRAMEWORK_FEATURES = ["Memory", "RAG", "Guardrails", "Tools", "MCP", "Voice", "Workflow"];
 const VOLTOPS_FEATURES = [
@@ -24,15 +20,6 @@ export function Platform() {
   const [activeId, setActiveId] = useState(tabsData[0].id);
   const [codeTab, setCodeTab] = useState<"trigger" | "action">("trigger");
   const tab = tabsData.find((t) => t.id === activeId) ?? tabsData[0];
-
-  useEffect(() => {
-    for (const t of tabsData) {
-      if (t.image) {
-        const img = new Image();
-        img.src = t.image;
-      }
-    }
-  }, []);
 
   const rawCode =
     tab.triggerCode && tab.actionCode
@@ -57,7 +44,7 @@ export function Platform() {
             <span className="nre-tag">Open source</span>
           </div>
           <p className="nre-body-lg nre-muted">
-            Build agents with open-source TypeScript framework.
+            Define agents, tools, and workflows in TypeScript.
           </p>
           <ul className="nre-platform__features">
             {FRAMEWORK_FEATURES.map((f) => (
@@ -72,7 +59,7 @@ export function Platform() {
             <span className="nre-tag">Self-hosted</span>
           </div>
           <p className="nre-body-lg nre-muted">
-            Automate, debug, and deploy your agents with console.
+            Inspect runs, compare results, and deploy your agents.
           </p>
           <ul className="nre-platform__features">
             {VOLTOPS_FEATURES.map((f) => (
@@ -82,17 +69,47 @@ export function Platform() {
         </div>
       </div>
 
-      <div className="nre-band nre-band--bleed">
+      <div className="nre-band">
         <div className="nre-showcase">
-          <div className="nre-tabs nre-tabs--dark" role="tablist" aria-label="Platform features">
+          <div className="nre-tabs" role="tablist" aria-label="Platform features">
             {tabsData.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
+                id={`feature-${t.id}`}
+                aria-controls="feature-panel"
+                tabIndex={t.id === activeId ? 0 : -1}
+                onKeyDown={(event) => {
+                  const tabs = event.currentTarget.parentElement?.querySelectorAll("button");
+                  if (!tabs) return;
+                  const index = tabsData.indexOf(t);
+                  const next = (
+                    {
+                      ArrowRight: (index + 1) % tabs.length,
+                      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                      Home: 0,
+                      End: tabs.length - 1,
+                    } as Record<string, number>
+                  )[event.key];
+                  if (typeof next !== "number") return;
+                  event.preventDefault();
+                  tabs[next].focus({ preventScroll: true });
+                  tabs[next].click();
+                }}
                 aria-selected={t.id === activeId}
                 className={`nre-tab${t.id === activeId ? " is-active" : ""}`}
-                onClick={() => {
+                onClick={(event) => {
+                  const button = event.currentTarget;
+                  const strip = button.parentElement;
+                  if (strip && strip.scrollWidth > strip.clientWidth) {
+                    const bounds = strip.getBoundingClientRect();
+                    const rect = button.getBoundingClientRect();
+                    const left = Math.min(0, rect.left - bounds.left);
+                    const right = Math.max(0, rect.right - bounds.right);
+                    strip.scrollBy({ left: left + right });
+                  }
+                  if (activeId === t.id) return;
                   setActiveId(t.id);
                   setCodeTab("trigger");
                 }}
@@ -102,18 +119,26 @@ export function Platform() {
             ))}
           </div>
 
-          <div className="nre-showcase__grid" role="tabpanel">
+          <div
+            className="nre-showcase__grid"
+            role="tabpanel"
+            id="feature-panel"
+            aria-labelledby={`feature-${tab.id}`}
+          >
             <div className={`nre-showcase__side${code ? "" : " nre-showcase__side--solo"}`}>
-              <div className="nre-showcase__side-inner">
+              <div className="nre-showcase__side-inner" key={tab.id}>
                 <div className="nre-showcase__intro">
-                  <p className="nre-label nre-inverse-muted">{tab.label}</p>
+                  <div className="nre-showcase__header">
+                    <p className="nre-label nre-inverse-muted">{tab.label}</p>
+                    <Link
+                      to={tab.docLink ?? "/docs/"}
+                      className="nre-showcase__docs"
+                      aria-label={`${tab.label} docs`}
+                    >
+                      Docs <ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
+                    </Link>
+                  </div>
                   <p className={code ? "nre-heading-sm" : "nre-heading-md"}>{tab.footerText}</p>
-                  <Link
-                    to={tab.docLink ?? "/docs/"}
-                    className="nre-btn nre-btn--sm nre-btn--outline-inverse"
-                  >
-                    Docs <ArrowUpRightIcon width={14} height={14} />
-                  </Link>
                 </div>
                 {code && hasCodeTabs && (
                   <div className="nre-showcase__code-tabs">
@@ -121,6 +146,7 @@ export function Platform() {
                       <button
                         key={k}
                         type="button"
+                        aria-pressed={codeTab === k}
                         className={`nre-showcase__code-tab${codeTab === k ? " is-active" : ""}`}
                         onClick={() => setCodeTab(k)}
                       >
@@ -130,15 +156,16 @@ export function Platform() {
                   </div>
                 )}
                 {code && (
-                  <div className="nre-showcase__code-body nre-codeblock">
+                  <div
+                    key={`${tab.id}-${codeTab}`}
+                    className="nre-showcase__code-body nre-codeblock"
+                  >
                     <CodeBlock language="typescript">{code}</CodeBlock>
                   </div>
                 )}
               </div>
             </div>
-            <div className="nre-showcase__media">
-              <img src={tab.image} alt={`${tab.label} in VoltAgent`} loading="lazy" />
-            </div>
+            <ProductPreview tab={tab} />
           </div>
         </div>
       </div>
